@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>蕾忍傳說 - 極・和風競技場</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background: #2b2b4e; touch-action: none; font-family: 'Arial Black', sans-serif; }
+        canvas { display: block; image-rendering: auto; }
+        .ui-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 50; }
+        .hud { position: absolute; top: 20px; left: 20px; right: 20px; display: flex; justify-content: space-between; }
+        .bar-container { position: relative; }
+        .bar-wrap { width: 300px; height: 18px; background: rgba(0,0,0,0.7); border: 2px solid #fff; border-radius: 4px; overflow: hidden; position: relative; box-shadow: 0 0 15px rgba(255,255,255,0.2); }
+        .hp-bar { height: 100%; background: linear-gradient(90deg, #ff0000, #ff5f6d); width: 100%; transition: width 0.3s ease-out; }
+        .sp-bar { height: 6px; background: linear-gradient(90deg, #00d2ff, #3a7bd5); width: 0%; margin-top: 4px; border-radius: 3px; }
+        .hp-value { position: absolute; top: -18px; left: 0; font-size: 14px; font-weight: bold; color: white; text-shadow: 1px 1px 2px black; }
+        .hp-value-right { right: 0; left: auto; }
+        
+        .combo-panel { position: absolute; right: 50px; top: 160px; text-align: right; color: #fff; opacity: 0; transition: transform 0.2s, opacity 0.2s; }
+        .combo-counter { font-style: italic; font-weight: 900; font-size: 6rem; text-shadow: 0 0 30px rgba(0,210,255,0.8); line-height: 0.8; }
+        .dps-display { font-size: 1.2rem; color: #ffcc00; font-weight: bold; text-shadow: 0 0 10px rgba(255,204,0,0.5); margin-top: 5px; }
+        
+        #ultFlash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 100; }
+        .finish-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: white; font-size: 12rem; font-weight: 900; text-shadow: 0 0 80px red; opacity: 0; transform: scale(3); transition: all 0.6s cubic-bezier(0.34, 1.56, 0.64, 1); }
+        .finish-active .finish-text { opacity: 1; transform: scale(1); }
+
+        .start-scroll { background: rgba(80, 40, 40, 0.95); border: 4px solid #f00; padding: 30px; border-radius: 15px; box-shadow: 0 0 50px rgba(255,0,0,0.6); }
+    </style>
+</head>
+<body>
+
+<div id="ultFlash"></div>
+<div id="finishOverlay" class="ui-overlay"><div class="finish-text">忍・殺</div></div>
+
+<!-- 開始頁面 -->
+<div id="startScreen" class="fixed inset-0 flex flex-col items-center justify-center bg-[#1a1a2e] z-[200] text-white p-6">
+    <div class="absolute inset-0 opacity-60" style="background: linear-gradient(0deg, #500 0%, #1a1a2e 100%);"></div>
+    <h1 class="text-8xl font-black italic tracking-tighter mb-2 text-white z-10 drop-shadow-2xl">SHINOBI<span class="text-red-600">X</span></h1>
+    <p class="text-yellow-400 tracking-[0.8em] uppercase text-sm mb-8 z-10 font-bold">极・和风竞技场 (BRIGHT EDITION)</p>
+    
+    <div class="start-scroll mb-10 w-full max-w-2xl z-10">
+        <div class="text-yellow-500 font-bold mb-4 border-b border-red-900 pb-2 tracking-widest text-center uppercase text-xl">忍法帖 (NINPO)</div>
+        <div class="grid grid-cols-1 gap-y-3 text-lg font-medium">
+            <div class="flex justify-between border-b border-white/10 pb-1"><span>移動 / 跳躍</span> <b class="text-gray-300">WASD / Space</b></div>
+            <div class="flex justify-between border-b border-white/10 pb-1"><span>1.影分身十字斩</span> <b class="text-red-500">J</b></div>
+            <div class="flex justify-between border-b border-white/10 pb-1"><span>2.一刀一刀燃烧刀</span> <b class="text-orange-500">K</b></div>
+            <div class="flex justify-between border-b border-white/10 pb-1"><span>3.岚刀一直切</span> <b class="text-cyan-400">I</b></div>
+            <div class="flex justify-between border-b border-white/10 pb-1"><span>影遁 (闪避/残影)</span> <b class="text-white">L</b></div>
+            <div class="flex justify-between border-b border-white/10 pb-1"><span>4.十亿响刀落一万刀一百万刀</span> <b class="text-yellow-400">F</b></div>
+        </div>
+    </div>
+
+    <button onclick="startGame()" class="group relative px-20 py-6 overflow-hidden border-4 border-white transition-all hover:bg-white hover:text-red-900 z-10 bg-red-700">
+        <span class="relative z-10 font-bold tracking-[0.4em] text-2xl">入 局 (START)</span>
+    </button>
+</div>
+
+<div class="ui-overlay">
+    <div class="hud">
+        <div class="bar-container">
+            <div id="p1hpVal" class="hp-value">100 / 100</div>
+            <div class="text-[10px] text-red-500 font-bold mb-1 uppercase tracking-widest">Player: LEININ</div>
+            <div class="bar-wrap"><div id="p1hp" class="hp-bar"></div></div>
+            <div id="p1sp" class="sp-bar"></div>
+        </div>
+        <div id="enemyHud" class="text-right opacity-0 transition-opacity duration-500 bar-container">
+            <div id="p2hpVal" class="hp-value hp-value-right">0 / 0</div>
+            <div class="bar-wrap ml-auto">
+                <div id="p2hp" class="hp-bar" style="background: linear-gradient(90deg, #ffcc00, #ff0000);"></div>
+            </div>
+            <div class="text-2xl font-black text-white italic mt-1" id="enemyNameDisplay">BOSS NAME</div>
+        </div>
+    </div>
+    
+    <div id="comboPanel" class="combo-panel">
+        <div id="comboCount" class="combo-counter">0</div>
+        <div class="text-cyan-400 font-bold tracking-[0.5em]">HITS</div>
+        <div id="dpsDisplay" class="dps-display">DPS: 0</div>
+    </div>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+/** * SHINOBI X - Engine - BRIGHT WAFU Edition v3 */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d', { alpha: false });
+let running = false;
+let isFinishing = false;
+let keys = {};
+let lastKeys = {};
+
+// Stats
+let comboCount = 0;
+let comboTimer = 0;
+let totalDamageThisFight = 0;
+let dpsStartTime = 0;
+
+let currentFloor = 1;
+let zoom = 1;
+let screenShake = 0;
+const camera = { x: 0, y: 0, targetX: 0, targetY: 0 };
+
+// Pools & FX
+const particlePool = Array.from({length: 400}, () => ({active: false}));
+const slashPool = Array.from({length: 150}, () => ({active: false}));
+const dashTrailPool = Array.from({length: 40}, () => ({active: false})); 
+const damageTexts = []; 
+
+const state = {
+    p1: { 
+        x: 300, y: 500, vx: 0, vy: 0, hp: 100, maxHp: 100, sp: 0, dir: 1, 
+        action: 'idle', frame: 0, invulFrames: 0, width: 80, height: 100,
+        isGrounded: false, weaponRot: 0, weaponX: 40, weaponY: -50,
+        cloneX: 0, cloneAlpha: 0, subAction: 0,
+        worldLimit: { min: 140, max: 4860 } 
+    },
+    enemies: [], 
+    bullets: [],
+    waves: [],
+    platforms: [],
+    gravity: 0.95
+};
+
+// BOSS LIST - Fixed Names
+const BOSS_LIST = [
+    { name: '炫狗', char: '🐕', hp: 10000, rate: 120, skill: 'dragon_dive' },
+    { name: '电棍 otto', char: '🦒', hp: 15000, rate: 100, skill: 'otto_storm' },
+    { name: '古神哈姆', char: '🌀', hp: 30000, rate: 150, skill: 'cthulhu_rise' }
+];
+
+function initFloor(floor) {
+    state.p1.x = 300; 
+    state.p1.y = 500;
+    state.platforms = [
+        { x: 0, y: 850, w: 5000, h: 500 }, 
+        { x: 800, y: 650, w: 400, h: 20 },
+        { x: 1600, y: 500, w: 400, h: 20 },
+        { x: 2600, y: 650, w: 500, h: 20 }
+    ];
+    const b = BOSS_LIST[(floor - 1) % BOSS_LIST.length];
+    state.enemies = [{
+        ...b, id: 'boss', x: 2500, y: 750, maxHp: b.hp, hp: b.hp,
+        vx: 0, vy: 0, dir: -1, width: 220, height: 220,
+        skillTimer: 0, state: 'idle', stateTimer: 0, burnTime: 0,
+        limit: { min: 200, max: 4800 }
+    }];
+    document.getElementById('enemyNameDisplay').innerText = b.name;
+    totalDamageThisFight = 0;
+    dpsStartTime = 0;
+}
+
+function spawnParticle(x, y, color, vx, vy, size) {
+    const p = particlePool.find(p => !p.active) || particlePool[0];
+    p.active = true; p.x = x; p.y = y; p.vx = vx; p.vy = vy; p.color = color; p.size = size; p.life = 1.0;
+}
+
+function spawnSlash(x, y, type, color, scale, rotation, lifeSpeed = 0.1) {
+    const s = slashPool.find(s => !s.active) || slashPool[0];
+    s.active = true; s.x = x; s.y = y; s.type = type; s.color = color;
+    s.scale = scale; s.rotation = rotation; s.life = 1.0; s.lifeSpeed = lifeSpeed;
+}
+
+function spawnDashTrail(x, y, dir, alpha = 0.5, color = "#fff") {
+    const t = dashTrailPool.find(t => !t.active) || dashTrailPool[0];
+    t.active = true; t.x = x; t.y = y; t.dir = dir; t.life = 1.0; t.alpha = alpha; t.color = color;
+}
+
+function spawnDamageText(x, y, val, color = "#ffcc00") {
+    damageTexts.push({ x, y, val, color, life: 1, vx: (Math.random()-0.5)*4, vy: -6 - Math.random()*3 });
+}
+
+function checkHit(dmg, range = 250, xOffset = 0, effect = null) {
+    const p = state.p1;
+    state.enemies.forEach(en => {
+        const dx = (p.x + xOffset) - en.x;
+        const dy = (p.y - 50) - (en.y - 100);
+        if (Math.abs(dx) < range && Math.abs(dy) < range) {
+            const actualDmg = Math.floor(dmg * (0.9 + Math.random() * 0.2));
+            en.hp = Math.max(0, en.hp - actualDmg);
+            totalDamageThisFight += actualDmg;
+            if (dpsStartTime === 0) dpsStartTime = Date.now();
+            
+            p.sp = Math.min(100, p.sp + 1.2);
+            comboCount++; comboTimer = 120;
+            if (effect === 'burn') en.burnTime = 180;
+            
+            spawnDamageText(en.x + (Math.random()-0.5)*100, en.y - 200, actualDmg, effect === 'burn' ? '#ff4400' : '#ffcc00');
+            for(let i=0; i<3; i++) spawnParticle(en.x, en.y-100, '#ff0000', (Math.random()-0.5)*15, (Math.random()-0.5)*15, 3);
+            if (en.hp <= 0 && !isFinishing) triggerFinisher(en);
+        }
+    });
+}
+
+async function triggerFinisher(target) {
+    isFinishing = true; running = false;
+    target.hp = 0; updateHUD();
+    document.body.classList.add('finish-active');
+    for (let i = 0; i <= 30; i++) {
+        zoom = 1 + 1.5 * (i / 30);
+        camera.x = state.p1.x - (canvas.width / 2) / zoom;
+        camera.y = state.p1.y - 100 - (canvas.height / 2) / zoom;
+        render(); await new Promise(r => setTimeout(r, 16));
+    }
+    await new Promise(r => setTimeout(r, 2000));
+    document.body.classList.remove('finish-active');
+    zoom = 1; isFinishing = false; running = true;
+    state.enemies = []; currentFloor++; initFloor(currentFloor);
+    requestAnimationFrame(loop);
+}
+
+function loop() {
+    if (!running) return;
+    const p = state.p1;
+
+    // Control
+    if (p.action === 'idle') {
+        if (keys['KeyA'] || keys['ArrowLeft']) { p.vx = -15; p.dir = -1; }
+        if (keys['KeyD'] || keys['ArrowRight']) { p.vx = 15; p.dir = 1; }
+        if ((keys['Space'] || keys['KeyW']) && p.isGrounded) p.vy = -28;
+        
+        if (keys['KeyJ'] && !lastKeys['KeyJ']) { p.action = 'cross_slash'; p.frame = 30; p.cloneX = 0; p.cloneAlpha = 0; }
+        if (keys['KeyK'] && !lastKeys['KeyK']) { p.action = 'burn_blade'; p.frame = 40; p.subAction = 0; }
+        if (keys['KeyI'] && !lastKeys['KeyI']) { p.action = 'wave_blade'; p.frame = 40; p.subAction = 1; }
+        if (keys['KeyL'] && !lastKeys['KeyL']) { 
+            p.action = 'dash'; p.frame = 15; p.vx = p.dir * 85; p.invulFrames = 25; 
+        }
+        if (keys['KeyF'] && p.sp >= 100) doUlt();
+    }
+
+    // Player Action Logic
+    if (p.action === 'dash') {
+        if (p.frame % 2 === 0) spawnDashTrail(p.x, p.y, p.dir, 0.6);
+    } else if (p.action === 'cross_slash') {
+        // 分身脫離與回收動畫
+        if (p.frame > 20) {
+            p.cloneX += p.dir * 120; 
+            p.cloneAlpha = Math.min(1, p.cloneAlpha + 0.3);
+            spawnDashTrail(p.x + p.cloneX, p.y, -p.dir, 0.4, "#00a2ff");
+        } else if (p.frame === 20) {
+            spawnSlash(p.x, p.y-50, 'v', '#ffffff', 4, 1.57, 0.08); // 本體橫切
+            spawnSlash(p.x + p.cloneX, p.y-50, 'h', '#009dff', 4.5, 0, 0.08); // 分身縱切
+            checkHit(320, 480, 0);
+            checkHit(320, 480, p.cloneX);
+            screenShake = 45;
+        } else {
+            p.cloneX *= 0.6; 
+            p.cloneAlpha *= 0.7;
+        }
+        p.weaponRot = 1.57;
+    } else if (p.action === 'burn_blade') {
+        const cycle = p.frame % 6;
+        if (cycle === 0) p.subAction = -p.subAction || 1;
+        p.weaponRot = p.subAction * (2.5 - (cycle/6)*5); 
+        if (p.frame % 4 === 0) {
+            const bx = p.x + p.dir * 220;
+            spawnSlash(bx, p.y-50, 'v', '#ff2200', 2.5, 1.57 + (Math.random()-0.5)*0.3);
+            checkHit(140, 350, p.dir * 220, 'burn');
+            screenShake = 15;
+            for(let i=0; i<4; i++) spawnParticle(bx, p.y-50, '#ff4400', (Math.random()-0.5)*12, -8-Math.random()*12, 5);
+        }
+    } else if (p.action === 'wave_blade') {
+        const cycle = p.frame % 12;
+        if (cycle === 0) {
+            p.subAction = -p.subAction; 
+            p.weaponRot = p.subAction * 2;
+            state.waves.push({ x: p.x + p.dir*150, y: p.y-50, dir: p.dir, life: 1 });
+            spawnSlash(p.x + p.dir*280, p.y-50, 'h', '#00d0ff', 4.2, 0, 0.08);
+            checkHit(160, 480, p.dir*280);
+            screenShake = 20;
+        }
+    }
+
+    if (p.action !== 'idle' && p.action !== 'ult') { p.frame--; if (p.frame <= 0) { p.action = 'idle'; p.weaponRot = 0; } }
+
+    // Physics
+    updatePhysics(p, true);
+    if (p.x < p.worldLimit.min) p.x = p.worldLimit.min;
+    if (p.x > p.worldLimit.max) p.x = p.worldLimit.max;
+
+    state.enemies.forEach(en => {
+        updatePhysics(en);
+        updateBossAI(en);
+        if (en.x < en.limit.min) { en.x = en.limit.min; en.vx = 0; }
+        if (en.x > en.limit.max) { en.x = en.limit.max; en.vx = 0; }
+        
+        if (en.burnTime > 0) {
+            en.burnTime--;
+            if (en.burnTime % 20 === 0) {
+                const bDmg = 95;
+                en.hp = Math.max(0, en.hp - bDmg);
+                totalDamageThisFight += bDmg;
+                spawnDamageText(en.x, en.y-280, bDmg, "#ff4400");
+                if(en.hp <= 0 && !isFinishing) triggerFinisher(en);
+            }
+        }
+    });
+
+    // FX Updates
+    particlePool.forEach(pt => { if(pt.active) { pt.x+=pt.vx; pt.y+=pt.vy; pt.life-=0.025; if(pt.life<=0) pt.active=false; } });
+    slashPool.forEach(s => { if(s.active) { s.life-=s.lifeSpeed; if(s.life<=0) s.active=false; } });
+    dashTrailPool.forEach(t => { if(t.active) { t.life-=0.07; if(t.life<=0) t.active=false; } });
+    state.waves = state.waves.filter(w => { w.x += w.dir * 45; w.life -= 0.04; return w.life > 0; });
+    
+    for (let i = damageTexts.length - 1; i >= 0; i--) {
+        const dt = damageTexts[i];
+        dt.x += dt.vx; dt.y += dt.vy; dt.vy += 0.45; dt.life -= 0.015;
+        if (dt.life <= 0) damageTexts.splice(i, 1);
+    }
+
+    // Camera
+    camera.targetX = p.x - (canvas.width / 2) / zoom;
+    camera.targetY = p.y - (canvas.height * 0.7) / zoom;
+    camera.x += (camera.targetX - camera.x) * 0.15;
+    camera.y += (camera.targetY - camera.y) * 0.15;
+
+    if (comboTimer > 0) comboTimer--; else comboCount = 0;
+    if (p.invulFrames > 0) p.invulFrames--;
+    
+    lastKeys = {...keys};
+    render(); updateHUD();
+    requestAnimationFrame(loop);
+}
+
+/** 4.十亿响刀落一万刀一百万刀 */
+async function doUlt() {
+    const p = state.p1; p.sp = 0; p.action = 'ult'; running = false;
+    const boss = state.enemies[0];
+    document.getElementById('ultFlash').style.opacity = '1';
+    await new Promise(r => setTimeout(r, 100));
+    document.getElementById('ultFlash').style.opacity = '0';
+    for (let i = 0; i < 150; i++) {
+        const tx = boss ? boss.x + (Math.random()-0.5)*1500 : p.x + (Math.random()-0.5)*2000;
+        const ty = boss ? boss.y - 200 + (Math.random()-0.5)*1100 : p.y - 100 + (Math.random()-0.5)*1300;
+        spawnSlash(tx, ty, 'h', i % 4 === 0 ? '#fff' : (i % 2 === 0 ? '#00eaff' : '#ff3300'), 5, Math.random()*Math.PI, 0.12);
+        if (boss && i % 2 === 0) {
+            const udmg = 400;
+            boss.hp = Math.max(0, boss.hp - udmg);
+            totalDamageThisFight += udmg;
+            spawnDamageText(boss.x + (Math.random()-0.5)*400, boss.y-350, udmg, '#ffffff');
+        }
+        if (i % 5 === 0) { screenShake = 30; render(); }
+        await new Promise(r => setTimeout(r, 10));
+    }
+    screenShake = 300; render();
+    await new Promise(r => setTimeout(r, 600));
+    if (boss && boss.hp <= 0) triggerFinisher(boss);
+    running = true; p.action = 'idle'; requestAnimationFrame(loop);
+}
+
+function updateBossAI(en) {
+    const p = state.p1;
+    if (en.state === 'idle') {
+        en.skillTimer++;
+        if (en.skillTimer > en.rate) { en.state = 'startup'; en.stateTimer = 50; en.skillTimer = 0; }
+        // 降低移動速度
+        if (Math.abs(en.x - p.x) > 400) en.vx += (p.x > en.x ? 0.8 : -0.8);
+    } else if (en.state === 'startup') {
+        en.stateTimer--; 
+        if (en.stateTimer <= 0) { 
+            en.state = 'active'; en.stateTimer = 60; 
+            if (en.skill === 'otto_storm') { // 哈利路大旋風
+                 en.vx = (p.x > en.x ? 1 : -1) * 35;
+            } else if (en.skill === 'dragon_dive') { // 龍潛於淵
+                en.vx = (p.x > en.x ? 60 : -60);
+                en.vy = -15;
+            } else if (en.skill === 'cthulhu_rise') { // 克蘇魯展開
+                for(let i=0; i<5; i++) state.waves.push({x: en.x, y: en.y-100, dir: i%2===0?1:-1, life: 1, bossWave: true});
+            }
+        }
+    } else { 
+        en.stateTimer--; 
+        if (en.skill === 'otto_storm' && en.stateTimer % 5 === 0) {
+             state.bullets.push({x: en.x, y: en.y-120, vx: (Math.random()-0.5)*30, vy: -15-Math.random()*15, char: '🍶'});
+        }
+        if (en.stateTimer <= 0) en.state = 'idle'; 
+        
+        if (Math.abs(en.x - p.x) < 140 && Math.abs(en.y - p.y) < 140 && p.invulFrames <= 0) {
+            const bossDmg = 12;
+            p.hp -= bossDmg; p.invulFrames = 45;
+            spawnDamageText(p.x, p.y - 150, bossDmg, "#ff0000");
+        }
+    }
+}
+
+function updatePhysics(ent, isPlayer = false) {
+    ent.vy += state.gravity; ent.x += ent.vx; ent.y += ent.vy;
+    ent.vx *= (isPlayer && ent.isGrounded) ? 0.82 : 0.92;
+    ent.isGrounded = false;
+    state.platforms.forEach(plat => {
+        if (ent.x > plat.x && ent.x < plat.x + plat.w) {
+            if (ent.vy > 0 && ent.y >= plat.y && ent.y - ent.vy <= plat.y) { ent.y = plat.y; ent.vy = 0; ent.isGrounded = true; }
+        }
+    });
+}
+
+function render() {
+    ctx.fillStyle = '#2b2b4e';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    ctx.save();
+    if (screenShake > 0) { ctx.translate((Math.random()-0.5)*screenShake, (Math.random()-0.5)*screenShake); screenShake *= 0.88; }
+    ctx.scale(zoom, zoom); ctx.translate(-camera.x, -camera.y);
+    
+    drawWorld();
+
+    // 角色殘影
+    dashTrailPool.forEach(t => { if(t.active) {
+        ctx.save(); ctx.translate(t.x, t.y); ctx.scale(t.dir, 1);
+        ctx.globalAlpha = t.life * t.alpha; ctx.font = "95px serif"; ctx.textAlign = "center";
+        ctx.filter = `blur(4px) brightness(2)`; ctx.fillStyle = t.color;
+        ctx.fillText('🥷', 0, -10);
+        ctx.restore();
+    }});
+
+    // FX
+    ctx.globalCompositeOperation = 'lighter';
+    particlePool.forEach(pt => { if(pt.active) {
+        ctx.fillStyle = pt.color; ctx.globalAlpha = pt.life;
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, 6.28); ctx.fill();
+    }});
+    
+    // 刀身揮砍痕跡
+    slashPool.forEach(s => { if(s.active) {
+        ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.rotation);
+        const g = ctx.createLinearGradient(-300*s.scale, 0, 300*s.scale, 0);
+        g.addColorStop(0, 'transparent'); g.addColorStop(0.3, s.color); g.addColorStop(0.7, s.color); g.addColorStop(1, 'transparent');
+        ctx.strokeStyle = g; ctx.lineWidth = 35 * s.life; ctx.globalAlpha = s.life;
+        ctx.beginPath(); ctx.moveTo(-300*s.scale, 0); ctx.lineTo(300*s.scale, 0); ctx.stroke();
+        ctx.restore();
+    }});
+
+    state.waves.forEach(w => {
+        ctx.save(); ctx.translate(w.x, w.y); ctx.scale(w.dir, 1);
+        ctx.strokeStyle = w.bossWave ? '#ff00ff' : '#00f2ff'; ctx.lineWidth = 18; ctx.globalAlpha = w.life;
+        ctx.beginPath(); ctx.arc(0, 0, 180, -0.9, 0.9); ctx.stroke();
+        ctx.restore();
+        if (w.bossWave && Math.abs(w.x - state.p1.x) < 180 && Math.abs(w.y - (state.p1.y-50)) < 150 && state.p1.invulFrames <= 0) {
+             state.p1.hp -= 15; state.p1.invulFrames = 40;
+             spawnDamageText(state.p1.x, state.p1.y - 150, 15, "#ff0000");
+        }
+    });
+
+    // Characters
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    state.enemies.forEach(en => {
+        ctx.save();
+        if (en.state === 'active' && en.skill === 'otto_storm') { ctx.translate((Math.random()-0.5)*20, 0); ctx.rotate(Date.now()/50); }
+        ctx.font = `${en.width}px serif`; ctx.textAlign = "center";
+        ctx.fillText(en.char, en.x, en.y - 10);
+        ctx.restore();
+        if (en.burnTime > 0) {
+            ctx.font = "85px serif"; 
+            ctx.fillText('🔥', en.x + Math.sin(Date.now()/50)*50, en.y - 280);
+        }
+    });
+    
+    state.bullets.forEach(b => { 
+        ctx.font = "65px serif"; ctx.fillText(b.char, b.x, b.y); 
+        b.x += b.vx; b.y += b.vy; b.vy += 0.5;
+        if (Math.abs(b.x - state.p1.x) < 85 && Math.abs(b.y - (state.p1.y-50)) < 85 && state.p1.invulFrames <= 0) {
+            state.p1.hp -= 10; state.p1.invulFrames = 30;
+            spawnDamageText(state.p1.x, state.p1.y - 150, 10, "#ff0000");
+        }
+    });
+
+    drawPlayer(state.p1);
+
+    // Damage Numbers (小字體優化)
+    damageTexts.forEach(dt => {
+        ctx.save();
+        ctx.globalAlpha = dt.life;
+        ctx.fillStyle = dt.color;
+        ctx.font = `bold ${18 + dt.life*14}px 'Impact'`;
+        ctx.textAlign = "center";
+        ctx.shadowBlur = 10; ctx.shadowColor = "black";
+        ctx.fillText(dt.val, dt.x, dt.y);
+        ctx.restore();
+    });
+
+    ctx.restore();
+}
+
+function drawWorld() {
+    const grad = ctx.createLinearGradient(0, 0, 0, 1000);
+    grad.addColorStop(0, '#5b5b8a'); grad.addColorStop(1, '#2b2b4e');
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, 5000, 1000);
+
+    // 富士山
+    ctx.fillStyle = '#3a3a6e';
+    ctx.beginPath(); ctx.moveTo(800, 850); ctx.lineTo(2500, 50); ctx.lineTo(4200, 850); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.moveTo(2100, 200); ctx.lineTo(2500, 50); ctx.lineTo(2900, 200); ctx.fill();
+
+    // 邊界硬牆
+    ctx.fillStyle = '#6b2d2d';
+    ctx.fillRect(0, 0, 140, 1000); // 左牆
+    ctx.fillRect(4860, 0, 140, 1000); // 右牆
+    ctx.fillStyle = '#ff1111'; 
+    for(let i=0; i<15; i++) {
+        ctx.fillRect(40, i*70, 60, 8);
+        ctx.fillRect(4900, i*70, 60, 8);
+    }
+
+    // 地板
+    ctx.fillStyle = '#3d3d4a';
+    state.platforms.forEach(p => {
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+        ctx.fillStyle = '#ff4d6d'; ctx.fillRect(p.x, p.y, p.w, 10); ctx.fillStyle = '#3d3d4a';
+    });
+
+    // 和風裝飾
+    ctx.fillStyle = '#e63946';
+    ctx.fillRect(1600, 450, 40, 400); ctx.fillRect(2000, 450, 40, 400); 
+    ctx.fillRect(1500, 450, 650, 50); ctx.fillRect(1550, 520, 550, 30);
+}
+
+function drawPlayer(p) {
+    // 影分身
+    if (p.action === 'cross_slash' && p.cloneAlpha > 0) {
+        ctx.save();
+        ctx.globalAlpha = p.cloneAlpha * 0.9;
+        ctx.filter = 'drop-shadow(0 0 30px #00a2ff) brightness(1.8)';
+        ctx.translate(p.x + p.cloneX, p.y);
+        ctx.scale(-p.dir, 1);
+        ctx.font = "100px serif"; ctx.textAlign = "center";
+        ctx.fillText('🥷', 0, -10);
+        ctx.save();
+        ctx.translate(p.weaponX, p.weaponY); ctx.rotate(1.57);
+        ctx.font = "90px serif"; ctx.fillText('🔪', 0, 0);
+        ctx.restore();
+        ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(p.x, p.y); ctx.scale(p.dir, 1);
+    if (p.invulFrames > 0 && p.invulFrames % 6 < 3) ctx.globalAlpha = 0.3;
+    ctx.font = "100px serif"; ctx.textAlign = "center";
+    ctx.fillText('🥷', 0, -10);
+    
+    ctx.save();
+    ctx.translate(p.weaponX, p.weaponY); ctx.rotate(p.weaponRot);
+    ctx.font = "90px serif";
+    ctx.fillText(p.action === 'burn_blade' ? '🔥' : '🔪', 0, 0);
+    ctx.restore();
+    
+    ctx.restore();
+}
+
+function updateHUD() {
+    const p = state.p1;
+    document.getElementById('p1hp').style.width = Math.max(0, p.hp) + '%';
+    document.getElementById('p1hpVal').innerText = `${Math.ceil(p.hp)} / 100`;
+    document.getElementById('p1sp').style.width = p.sp + '%';
+    
+    const b = state.enemies[0];
+    if (b) {
+        document.getElementById('enemyHud').style.opacity = '1';
+        document.getElementById('p2hp').style.width = (b.hp / b.maxHp * 100) + '%';
+        document.getElementById('p2hpVal').innerText = `${Math.ceil(b.hp)} / ${b.maxHp}`;
+    } else {
+        document.getElementById('enemyHud').style.opacity = '0';
+    }
+    
+    if (comboCount > 0) {
+        document.getElementById('comboPanel').style.opacity = '1';
+        document.getElementById('comboCount').innerText = comboCount;
+        if (dpsStartTime > 0) {
+            const d = (Date.now() - dpsStartTime) / 1000;
+            const dps = d > 0 ? Math.floor(totalDamageThisFight / d) : 0;
+            document.getElementById('dpsDisplay').innerText = `DPS: ${dps.toLocaleString()}`;
+        }
+    } else {
+        document.getElementById('comboPanel').style.opacity = '0';
+    }
+}
+
+function startGame() { 
+    document.getElementById('startScreen').style.display = 'none'; 
+    resize(); initFloor(1); running = true; requestAnimationFrame(loop); 
+}
+function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+window.addEventListener('resize', resize);
+window.addEventListener('keydown', e => keys[e.code] = true);
+window.addEventListener('keyup', e => keys[e.code] = false);
+resize();
+</script>
+</body>
+</html>
